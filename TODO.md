@@ -118,6 +118,48 @@ refs-only input was checked under the rule before it). What
 would still break is **Kavasa Prime Collar**, the one item with no DE recipe,
 which reads WFCD's component names directly.
 
+### CI's copy of DE's export index can trail DE's own after an update
+
+**Found 2026-12-10**, when the two site builds after DE's 2026-12-09 update
+failed the payload gate and the site stayed at its 2026-12-09 11:40Z build.
+
+**What happens.** `origin.warframe.com` 403s the runner, so CI reads the export
+index from `content.warframe.com` (`EXPORT_INDEX_HOSTS`; `PROJECT.md §7`, *The
+403 is not routed around*). Origin's index moved at 2026-12-09 22:06:31Z.
+Content's still served its copy dated 2026-10-28 at 09:35Z on the 10th, so the
+CI builds in between read pre-update manifests: Kullervo Prime had no DE recipe,
+and Rauta and Vitrica Prime's parts had no Ducats (DE shipped both in the export
+before release, without `primeSellingPrice`). Two checks failed and, by *The
+payload gate blocks* (2026-09-24), nothing was deployed.
+
+**Probably not stuck.** After Citrine Prime's release (2026-09-23) CI had the new
+recipes by the next morning: 161 of 172 Primes with a recipe, then 164 of 175.
+Every CI build from 09-24 to 12-09 read the same 164 of 175, so the October date
+is a minor refresh rather than a copy frozen for six weeks.
+
+**What to do.** Read the first CI build after content's `Last-Modified` moves
+(the build log prints *DE publish a recipe for N of M Primes*). If content has
+not caught up within a day or two, the owner decides between keeping the block
+and deploying with the export flagged as older than the drop table, the two
+exact-name checks warning while it is. Relaying the index from the owner's PC is
+ruled out by the 2026-09-16 decision.
+
+### `node_modules` lost files on 2026-11-30, so every page test skips
+
+**Found 2026-12-10.** At 19:11 local on 2026-11-30, something outside the project
+deleted files from `node_modules` in the same minute as it deleted `.git/HEAD`,
+`description`, `info/exclude` and git's sample hooks. `playwright-core` lost
+`index.mjs`, `index.d.ts`, `README.md`, `LICENSE` and `NOTICE`, and `playwright`
+lost `LICENSE` and `NOTICE`. Without `playwright-core/index.mjs` the ES-module
+import fails, and `tests/test_pages.mjs` reports every test as skipped with
+*"Playwright is not installed"*. That reads like a missing tool, not a broken one,
+and the full run still exits 0.
+
+**To do:** `npm ci` from `package-lock.json`, which downloads the packages again,
+so it needs the owner's OK. Then run `node --test tests/test_pages.mjs`. The
+Chromium build lives outside the project and was not checked. The git side was
+repaired on 2026-12-10. What did the deleting was never found.
+
 ### Not work
 
 The availability precedence asks for something that is **already true** — see its
