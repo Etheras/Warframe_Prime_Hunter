@@ -144,21 +144,19 @@ and deploying with the export flagged as older than the drop table, the two
 exact-name checks warning while it is. Relaying the index from the owner's PC is
 ruled out by the 2026-09-16 decision.
 
-### `node_modules` lost files on 2026-11-30, so every page test skips
+### A damaged Playwright install is reported as a missing one
 
 **Found 2026-12-10.** At 19:11 local on 2026-11-30, something outside the project
-deleted files from `node_modules` in the same minute as it deleted `.git/HEAD`,
-`description`, `info/exclude` and git's sample hooks. `playwright-core` lost
-`index.mjs`, `index.d.ts`, `README.md`, `LICENSE` and `NOTICE`, and `playwright`
-lost `LICENSE` and `NOTICE`. Without `playwright-core/index.mjs` the ES-module
-import fails, and `tests/test_pages.mjs` reports every test as skipped with
-*"Playwright is not installed"*. That reads like a missing tool, not a broken one,
-and the full run still exits 0.
+deleted files from `node_modules` in the same minute as it deleted `.git/HEAD`
+and git's stock files; what did it was never found. `playwright-core` lost
+`index.mjs`, the import in `tests/test_pages.mjs` failed, and every page test
+skipped as *"Playwright is not installed (npm install)"* while the full run
+still exited 0. `npm ci` restored the install on 2026-12-10.
 
-**To do:** `npm ci` from `package-lock.json`, which downloads the packages again,
-so it needs the owner's OK. Then run `node --test tests/test_pages.mjs`. The
-Chromium build lives outside the project and was not checked. The git side was
-repaired on 2026-12-10. What did the deleting was never found.
+**Still open:** a missing install and a broken one print the same reason,
+because any failed `import("playwright")` lands in one bare `catch`. Printing
+the import's own error beside the reason would have said which file was gone on
+the first run. A small change to `tests/test_pages.mjs`; the owner's call.
 
 ### Not work
 
@@ -370,7 +368,10 @@ effort is collected per reward and the default costs by reward count
 (`PROJECT.md §7`) — and what is left is not a modelling gap but an ordinary
 unknown.
 
-### `Skirmish`'s cadence is the last one still assumed, and only a run settles it
+### `Skirmish`'s cadence is still assumed, and only a run settles it
+
+*(Titled "the last one still assumed" until 2026-12-10, when `Convoy` arrived;
+see the next entry.)*
 
 **Retitled 2026-09-16, because the old heading — *Seven rotation-bearing mission
 types are still unverified* — outlived the work by a fortnight and read as open.**
@@ -588,6 +589,21 @@ game against a wiki that does not say.
 **And 22 of the 38 nodes are already right** whatever the answer — they publish no
 rotation, take `runValue`'s flat path, and are not waiting on this.
 
+### `Convoy` is a new mission type, ranked on rules nobody has checked
+
+**Found 2026-12-10**, in the build after DE's 2026-12-09 update. DE's drop table
+has a mission type that no file here names: `Convoy`, on one node so far
+(Basalt, on Perita, levels 70–75), paying rotations A, B and C. It carries four
+dropping relics: Lith O8, Axi F6, Meso V19 (the relic that pays a whole Wyrm
+Prime) and Axi S22 (one of the four that unvaulted Ash Prime).
+
+**Nothing breaks.** `ROT_PATTERN` gives a mission type it has never heard of
+the A→A→B→C cycle (`rotation.js`, *"degrades to the normal rule rather than to
+nothing"*), so Basalt is ranked like any endless node. What nobody has checked
+is whether Convoy is endless at all, and, if it is, how often each rotation
+comes round. The wiki is the first place to read, then a run. Basalt is on the
+same planet as *`The Perita Rebellion`* below, which is time-boxed.
+
 ### `The Perita Rebellion` is a time box, and the model has no clock for it
 
 **Tried, measured and reverted on 2026-09-02.** Written down because the obvious
@@ -699,9 +715,9 @@ nodes among them** — they are read from `keyRewards.json` and
 `transientRewards.json`, which are separate files with no `(Type)` in them at
 all. So these are not mission types DE publish under a different name; there is
 no DE row behind them to disagree with. That is the strongest form this entry's
-claim can take, and it also removed two names from *`Skirmish`'s cadence is the
-last one still assumed*, where asking their rotation cycle turned out to be a
-category error.
+claim can take, and it also removed two names from *`Skirmish`'s cadence is
+still assumed*, where asking their rotation cycle turned out to be a category
+error.
 
 That matters because the planner presents all of them as places to go:
 

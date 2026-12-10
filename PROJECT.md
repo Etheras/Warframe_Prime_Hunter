@@ -518,8 +518,11 @@ So select on something the code under test does not own:
 
 - a **property of the raw data**, like a node name matching `(Steel Path` or a
   planet matching `Proxima`; or
-- a **named subject**, like Nyx Prime, where no simple property picks it out
-  without reimplementing the classifier.
+- a **named subject**, where no simple property picks it out without
+  reimplementing the classifier. A name goes stale when DE move the item:
+  Nyx Prime filled this role until 2026-12-09, when a star-chart relic for
+  every part made it the wrong subject for the cache tests. Prefer a
+  property whenever one exists.
 
 And replace the early return with an assertion. "There is nothing here to test"
 is a finding, not a pass — if it is ever genuinely true, someone should read the
@@ -9546,8 +9549,12 @@ the raw reward rows, not on `whole`. With the matcher disabled both went red,
 the payload check naming exactly *Carrier Prime in Axi B13* and *Wyrm Prime in
 Meso V19*. The model tests for `hitChance` and `partRarity` each went red with
 their line disabled. On the served pages both figures above were read, with no
-console errors. **The Playwright page tests did not run**: `node_modules` had
-lost files, and every test skipped (`TODO.md`).
+console errors. The Playwright page tests could not run at first, because
+`node_modules` had lost files and every test skipped (`TODO.md`). They ran later
+the same day, after `npm ci`, and pass. Five tests had to be given new subjects
+first, because DE's update had moved the Primes they named: Ash Prime is
+unvaulted, and Nyx Prime is no longer caches-only. Each new subject is chosen by
+a property of the data, and each test went red with the rule it guards broken.
 
 ---
 

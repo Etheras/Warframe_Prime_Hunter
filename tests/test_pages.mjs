@@ -215,6 +215,64 @@ async function wishFarmable(page, count) {
   return picked;
 }
 
+/* A Prime whose every relic still dropping drops only in Railjack caches, for
+   the two tests about cache hunting. Chosen by `mode` in the relic table, never
+   with `isRailjackCache`, which is what those tests check. Nyx Prime was named
+   there until DE's 2026-12-09 update gave each of its parts a star-chart relic
+   too; Valkyr, Cernos and Venka Prime still qualified that day.
+
+   Writes the farm list and the given plan options, and reloads. */
+async function wishCachesOnly(page, plan) {
+  const found = await page.evaluate((opts) => {
+    const D = window.WFPRIME_DATA;
+    const it = (D.items || []).find((i) => {
+      const live = (i.relics || []).filter((r) => D.relics[r] && !D.relics[r].vaulted);
+      return live.length > 0 && live.every((r) => {
+        const src = D.relics[r].sources || [];
+        return src.length > 0 && src.every((s) => s.mode === "Caches");
+      });
+    });
+    if (it) {
+      localStorage.setItem("wfprimes.wishlist.v1", JSON.stringify([it.id]));
+      localStorage.setItem("wfprimes.plan.v1", JSON.stringify(opts));
+    }
+    return it ? { id: it.id, name: it.name } : null;
+  }, plan);
+  assert.ok(found, "no Prime is left whose relics drop only in Railjack caches, " +
+                   "so cache hunting is never the only route - these tests need " +
+                   "a planted subject now rather than passing empty");
+  await page.reload({ waitUntil: "load" });
+  return found;
+}
+
+/* A Prime with no way in at all, for the tests about what the pages say then:
+   relic parts, every relic vaulted, none of them on Varzia's or Baro's shelf,
+   and no other route flagged on the item. Read from the relic table rather than
+   from anything the pages decide. Ash Prime was named there until DE's
+   2026-12-09 update gave it four new relics, all dropping.
+
+   `among` limits the search to those ids - the cards on screen, for a test
+   that has to click one. */
+async function noWayIn(page, among) {
+  const found = await page.evaluate((shown) => {
+    const D = window.WFPRIME_DATA;
+    const on = shown && new Set(shown);
+    const routes = ["resurgence", "baro", "permanent", "special", "founder"];
+    const it = (D.items || []).find((i) =>
+      (!on || on.has(i.id)) && (i.relics || []).length > 0 &&
+      !routes.some((k) => i.flags && i.flags[k]) &&
+      i.relics.every((r) => {
+        const rec = D.relics[r];
+        return rec && rec.vaulted && !rec.resurgence && !rec.baro;
+      }));
+    return it ? { id: it.id, name: it.name } : null;
+  }, among || null);
+  assert.ok(found, "no Prime is left with no way in at all - every one has a " +
+                   "relic dropping or on a shelf, so these tests need a planted " +
+                   "subject now rather than passing empty");
+  return found;
+}
+
 /* A ranked row that is NOT already a fissure, for the tests that open one and
    watch the badge arrive. The feed is live and currently carries dozens, so
    "the top row" is a coin toss every time it comes back up — this reads the
@@ -2336,7 +2394,7 @@ page_test("the never-vaulted badge splits, because it means two things", async (
 page_test("a card whose relic drops only on Railjack still says where", async () => {
   /* The collection view answers "where does this item's relic drop", not "where
      should I go next", so it must not hide a node for being awkward. Nyx Prime's
-     only unvaulted relic is Neo V9, which exists on eight Proxima nodes and
+     only unvaulted relic was Neo V9, which exists on eight Proxima nodes and
      nowhere on the star chart: filtering Railjack out left that card with no farm
      section at all, saying nothing where it could say "here, bring a ship". */
   const { page, errors } = await open("/index.html");
@@ -2619,24 +2677,10 @@ page_test("a Railjack cache is scored at half, and the row says so", async () =>
      hands you is a fact, the penalty is only what we think it is worth going
      for, and a fact bent to suit an opinion would be a lie. */
   const { page, errors } = await open("/plan.html");
-  /* Nyx Prime, whose every live route is a Railjack cache, so every ranked row
-     is one and none of this depends on where a halved node happens to sort. */
-  const only = await page.evaluate(() => {
-    const D = window.WFPRIME_DATA;
-    const it = D.items.find((i) => i.name === "Nyx Prime");
-    if (!it) return null;
-    localStorage.setItem("wfprimes.wishlist.v1", JSON.stringify([it.id]));
-    localStorage.setItem("wfprimes.plan.v1", JSON.stringify({ caches: true }));
-    // by mode, never by calling isRailjackCache
-    return (it.relics || []).every((r) => {
-      const rec = D.relics[r];
-      return !rec || rec.vaulted ||
-        (rec.sources || []).every((s) => s.mode === "Caches");
-    });
-  });
-  assert.ok(only, "Nyx Prime is no longer caches-only - pick another subject " +
-                  "rather than letting this check drift into meaninglessness");
-  await page.reload({ waitUntil: "load" });
+  /* A Prime whose every live route is a Railjack cache, so every ranked row is
+     one and none of this depends on where a halved node happens to sort. Found
+     by mode, never by calling isRailjackCache - see `wishCachesOnly`. */
+  await wishCachesOnly(page, { caches: true });
 
   const row = page.locator("#planNodes .spot").filter({ hasText: "(Caches)" }).first();
   assert.ok(await row.count() > 0, "a Caches node has to be rankable with Caches counted");
@@ -2658,36 +2702,23 @@ page_test("a Railjack cache is scored at half, and the row says so", async () =>
 });
 
 page_test("cache hunting is forced in when it is the only route, and says so", async () => {
-  /* The one place the planner could strand you. Nyx Prime's four parts all come
-     from relics that drop only in Railjack caches, so with the switch off the
+  /* The one place the planner could strand you. Nyx Prime's four parts all came
+     from relics that dropped only in Railjack caches, so with the switch off the
      page found eight good places and discarded every one. It printed an empty
      heading at first, then an empty heading that named the switch — better,
      but an opt-in gate in front of the ONLY option is still a dead end.
 
      Owner's decision, 2026-08-25: force them in and mark them. Written for
      *Include Railjack*; since 2026-09-24 Railjack is always ranked and the
-     switch is *Caches*, so the same rule gates the caches instead - and
-     Nyx Prime's routes are all caches (the test above asserts it from the data). */
+     switch is *Caches*, so the same rule gates the caches instead. */
   const { page, errors } = await open("/plan.html");
-  /* Named outright rather than found with isRailjack. Picking the subject with
-     the code under test makes the case vacuous - break the classifier, find no
-     subject, return early, go green having checked nothing.
-
-     Nyx Prime is the documented example (PROJECT.md §7): its relics live on
-     Proxima planets AND on Railjack nodes that sit on ordinary ones, like
-     Beacon Shield Ring on Venus, so no simple property of the data picks it out
-     without reimplementing the classifier. If DE ever gives it a star-chart
-     route this fails, which is the right way to find that out. */
-  const stranded = await page.evaluate(() => {
-    const D = window.WFPRIME_DATA;
-    const it = D.items.find((i) => i.name === "Nyx Prime");
-    if (it) localStorage.setItem("wfprimes.wishlist.v1", JSON.stringify([it.id]));
-    localStorage.setItem("wfprimes.plan.v1", JSON.stringify({ caches: false }));
-    return it ? it.name : null;
-  });
-  assert.ok(stranded, "Nyx Prime is not in the dataset - pick another item that " +
-                      "can only be farmed from caches, do not delete the check");
-  await page.reload({ waitUntil: "load" });
+  /* Not found with isRailjackCache: picking the subject with the code under
+     test makes the case vacuous - break the classifier, find no subject, go
+     green having checked nothing. It was Nyx Prime by name while the switch
+     was *Include Railjack*, which no simple property of the data could pick
+     out; the *Caches* switch can be, by `mode`, and the name went stale when
+     DE's 2026-12-09 update gave Nyx a star-chart relic for every part. */
+  const { name: stranded } = await wishCachesOnly(page, { caches: false });
 
   const where = page.locator("#planNodes");
   assert.equal(await page.locator("#p-caches").isChecked(), false,
@@ -2741,7 +2772,22 @@ page_test("minutes per reward re-sort the list, and are remembered", async () =>
      over a hundred places. A control that stores a number without moving a row
      would look like it worked. */
   const { page, errors } = await open("/plan.html");
-  await wishFarmable(page);                            // any farmable Prime will do
+  /* Both mission types this re-costs have to be on the list, so the subject is
+     asked for by them rather than taken as the first farmable Prime: from DE's
+     2026-12-09 update that was Ash Prime, whose new relics drop in neither, and
+     the two boxes below were simply not there to fill. */
+  const subject = await page.evaluate(() => {
+    const D = window.WFPRIME_DATA;
+    const it = (D.items || []).find((i) => {
+      const modes = new Set((i.farmableRelics || []).flatMap((r) =>
+        ((D.relics[r] || {}).sources || []).map((s) => s.mode)));
+      return modes.has("Survival") && modes.has("Capture");
+    });
+    if (it) localStorage.setItem("wfprimes.wishlist.v1", JSON.stringify([it.id]));
+    return it ? it.name : null;
+  });
+  assert.ok(subject, "no farmable Prime reaches both a Survival and a Capture node");
+  await page.reload({ waitUntil: "load" });
 
   const order = () => page.locator("#planNodes .spot-where").allInnerTexts();
   const before = await order();
@@ -2754,10 +2800,13 @@ page_test("minutes per reward re-sort the list, and are remembered", async () =>
   await page.locator(".advanced > summary").click();
   const rows = page.locator(".effort-row input");
   assert.ok(await rows.count() > 0, "every mission type in the plan gets a box");
+  /* A missing box is a failure, not a skip: skipping it silently is what made
+     a stale subject read as "the rows say what they are now ranked on". */
   const set = async (mode, mins) => {
     const box = page.locator(`.effort-row input[data-mode="${mode}"]`);
-    if (await box.count()) { await box.fill(String(mins)); await box.blur(); }
-    return box.count();
+    assert.ok(await box.count() > 0, `${subject}'s plan has no ${mode} box to fill`);
+    await box.fill(String(mins));
+    await box.blur();
   };
   await set("Survival", 12);
   await set("Capture", 2);
@@ -4847,8 +4896,9 @@ page_test("a relic you have to go and buy sorts below every relic you can farm",
 });
 
 page_test("a Prime with no way in still gets the relics to trade for, and the refinement", async () => {
-  /* Named subject: Ash Prime is vaulted, has no Baro or quest route, and every
-     one of its 21 relics is vaulted. Before 2026-08-27 the planner answered that
+  /* The subject is a Prime with no way in - vaulted, no Baro or quest route,
+     every relic vaulted - asked of the payload by `noWayIn`; it was Ash Prime by
+     name until DE unvaulted it. Before 2026-08-27 the planner answered that
      with an empty page.
 
      *"Which relics do I need to trade for, and what do I refine them to"* is a
@@ -4860,13 +4910,14 @@ page_test("a Prime with no way in still gets the relics to trade for, and the re
      other route", which the page can work out; a checkbox would ask the reader
      to tell it something it already knows. */
   const { page, errors } = await open("/plan.html");
-  await page.evaluate(() =>
-    localStorage.setItem("wfprimes.wishlist.v1", JSON.stringify(["warframe-ash-prime"])));
+  const subject = await noWayIn(page);
+  await page.evaluate((id) =>
+    localStorage.setItem("wfprimes.wishlist.v1", JSON.stringify([id])), subject.id);
   await page.reload({ waitUntil: "load" });
 
   const rows = page.locator("#planRelics .relic-row");
   const n = await rows.count();
-  assert.ok(n > 0, "Ash Prime is trade-only, which is an answer rather than a blank");
+  assert.ok(n > 0, `${subject.name} is trade-only, which is an answer rather than a blank`);
   assert.equal(await page.locator("#planRelics .from-trade").count(), n,
                "every row is trade-only here, and one that does not say so reads as a drop");
   assert.ok(await rows.first().locator(".advice").count() > 0,
@@ -5078,12 +5129,14 @@ page_test("the drawer hides vaulted relics by default, and says so rather than s
   const { page, errors } = await open("/index.html");
   /* *Vaulted* is a sidebar default and `#showVaulted` is a drawer default, and
      this test is about the second one. So the first is switched on outright —
-     the named subject has to be on screen before its drawer can be opened — and
-     `#showVaulted` is deliberately left exactly as it ships, because it is what
-     is being asserted. A test about a default is the one kind that should fail
-     when that default moves; that is its whole job. */
+     the subject, a Prime with no way in chosen from the cards on screen, has to
+     be shown before its drawer can be opened — and `#showVaulted` is
+     deliberately left exactly as it ships, because it is what is being
+     asserted. A test about a default is the one kind that should fail when that
+     default moves; that is its whole job. */
   await setCheck(page, "#f-vaulted", true);
-  await page.locator('[data-id="warframe-ash-prime"]').click();
+  const subject = await noWayIn(page, await shownIds(page));
+  await page.locator(`[data-id="${subject.id}"]`).click();
   assert.equal(await page.locator("#showVaulted").isChecked(), false,
                "the default moved, and a saved choice still wins over it");
   const note = await page.locator("#drawerBody .relic-none").first().innerText();
