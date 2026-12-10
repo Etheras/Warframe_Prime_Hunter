@@ -382,6 +382,9 @@
           want.get(r.relic).push({
             label: `${it.name} ${p.name}`,
             chances: r.chances || {}, qty: 1, stillNeed: short,
+            /* The relic pays the whole Prime, so this same draw is every part's
+               entry. Worth each of them; one payout - see `M.hitChance`. */
+            whole: r.whole ? it.name : null,
           });
         });
       });
@@ -2019,7 +2022,8 @@
         isFinite(p.openings)
           ? p.openings.toFixed(1) + " openings to clear all " + p.clears +
             " thing" + (p.clears === 1 ? "" : "s") + " you want from it.\n" +
-            pct(p.value) + " of openings pay out something wanted."
+            pct(M.hitChance(p.entries, p.refinement, opts.squad)) +
+            " of openings pay out something wanted."
           : "Nothing wanted here can drop at any refinement.\nSorted last.")
         }"><b>${
         isFinite(p.perPart) ? p.perPart.toFixed(1) : "∞"

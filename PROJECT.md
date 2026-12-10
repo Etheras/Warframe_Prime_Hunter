@@ -1649,7 +1649,8 @@ whether it earns its place.
     id, name, category, type, image, wikiUrl, masteryReq, releaseDate, isNew,
     unindexed?,   // only when WFCD's item data has no record yet - see §7
     flags: { vaulted, resurgence, permanent, baro, special, founder, farmable },
-    parts:  [{ name, itemCount, relics: [{ relic, rarity, chances, farmable }] }],
+    parts:  [{ name, itemCount, relics: [{ relic, rarity, chances, farmable,
+                                            whole? }] }],   // whole: the relic pays the entire Prime - see §7
     relics: ["Lith V11", …],
     farmableRelics: ["Lith V11", …]
   }],
@@ -9493,6 +9494,60 @@ Three mutations went red: the sample unfiltered, `fetch` not recording, and the
 build-wide memory removed. **The `alarm` job itself has not fired on a runner**:
 nothing has been refused since it was added, so its half is checked by reading
 the workflow, not by watching it fail.
+
+### A relic can pay a whole Prime, and it counts for every part
+
+**Built 2026-12-10**, after the first builds following DE's 2026-12-09 update
+failed the payload gate. Not put to the owner as a choice, and said so at the
+time: the alternatives — count the drop once, or for the Blueprint only — both
+undercount a drop that completes the Prime.
+
+**What DE ship.** Axi B13 pays "Carrier Prime" and Meso V19 pays "Wyrm Prime",
+bare, in all four refinements, at Common. DE's `ExportRelicArcane_en.json`
+agrees that the reward is the companion itself (`…/PrimeCarrierPowerSuit`,
+`…/PrimeWyrmPowerSuit`), where the older relics pay
+`PrimeCarrierSentinelBlueprint`. Measured on the day: of its 3,542 rows these
+are the only two Prime relics whose reward is not a recipe.
+
+**What went wrong.** A bare name matches no part — `parts_from_droptables` reads
+"<Item> <Part>" — so both relics reached the payload linked to nothing. Neither
+sentinel's Blueprint is in any other dropping relic, so the planner read both
+Blueprints as unfarmable the day they were unvaulted. And the Ducat check
+demanded Ducats on a row that is not a part, which failed the gate on every
+build, local ones included.
+
+**The rule.** `whole_prime_relics` in `build_data.py` finds the relics whose
+reward is exactly the item's name, or its drop-table spelling through
+`NAME_ALIASES`, and nothing longer. `credit_whole_prime` adds each one to every
+part at the reward's own odds, marked `whole: true`, before `item_relics` is
+taken, so it counts for `farmable` and the vaulted flag. A part that already
+lists the relic keeps its own row. A `builtFrom` part is left alone, because it
+is a different Prime (*A part can be a whole Prime, and four of them are*; its
+"no relic drops a built weapon" is still true, as DE's are sentinels).
+
+**Why every part.** One drop completes all of them, so crediting each part is
+exact for what the planner ranks on — the expected number of wanted parts an
+opening yields — and it is the arithmetic a 2x Forma already gets. Two readings
+are not about value and are kept honest separately. `M.hitChance` is the
+probability an opening pays out something wanted, and counts one draw once: the
+planner's row for Axi B13 says 25.33% where the summed value would have printed
+101.33%. `M.partRarity` skips `whole` links, because that rarity is the whole
+Prime's: Carrier's Cerebrum keeps its Uncommon–Rare band instead of becoming
+Common–Rare. The collection drawer's rarity tooltip says the relic pays the
+whole Prime.
+
+**No value on the row.** A whole Prime carries no Ducats and no Platinum: Baro
+buys parts, and a built companion cannot be traded. The Ducat and Platinum
+checks skip a row naming a whole Prime, and a new check asserts it carries
+neither, as Forma does not.
+
+**Verified.** The unit test uses synthetic relics; the payload check selects on
+the raw reward rows, not on `whole`. With the matcher disabled both went red,
+the payload check naming exactly *Carrier Prime in Axi B13* and *Wyrm Prime in
+Meso V19*. The model tests for `hitChance` and `partRarity` each went red with
+their line disabled. On the served pages both figures above were read, with no
+console errors. **The Playwright page tests did not run**: `node_modules` had
+lost files, and every test skipped (`TODO.md`).
 
 ---
 

@@ -552,6 +552,20 @@ def test_built_payload() -> None:
     check("payload: a Prime is vaulted exactly when none of its relics drops",
           wrong, [], "WFCD's flag said Xaku was not vaulted with nothing dropping")
 
+    # A relic can pay a whole Prime - Axi B13 pays "Carrier Prime" since DE's
+    # 2026-12-09 update - and then every part of that Prime lists it. Selected
+    # on the raw reward rows rather than on `whole`, so a build that marked
+    # nothing could not pass by having nothing to check.
+    by_name = {i["name"]: i for i in D["items"]}
+    missed = sorted({f"{rw['item']} in {rname}"
+                     for rname, rel in D["relics"].items() for rw in rel["rewards"]
+                     if rw["item"] in by_name
+                     for p in by_name[rw["item"]].get("parts") or []
+                     if not p.get("builtFrom")
+                     and not any(r["relic"] == rname for r in p.get("relics") or [])})
+    check("payload: a relic paying a whole Prime counts for every part of it",
+          missed, [], "Axi B13 pays the built Carrier Prime, not one part of it")
+
     # Aya is a currency, not a relic, and used to be discarded by the parser
     aya = D.get("aya")
     check_true("payload: Aya drop rows present", isinstance(aya, list) and len(aya) > 10,
@@ -1073,7 +1087,12 @@ def test_platinum_joins_on_des_own_paths_not_on_names() -> None:
                 f"{len(unpriced)} parts have no price: {unpriced[:8]}")
 
     rows = [r for rel in payload["relics"].values() for r in rel["rewards"]]
-    prime_rows = [r for r in rows if "Forma" not in r["item"]]
+    # A row naming a whole Prime is not a part, and has no value to carry: Baro
+    # buys parts, not a built companion, and a built item cannot be traded.
+    # Axi B13 pays "Carrier Prime" since DE's 2026-12-09 update - see
+    # *A relic can pay a whole Prime, and it counts for every part*.
+    whole = {i["name"] for i in payload["items"]}
+    prime_rows = [r for r in rows if "Forma" not in r["item"] and r["item"] not in whole]
     for field in ("ducats", "plat"):
         missing = sorted({r["item"] for r in prime_rows if not r.get(field)})
         # Ducats are DE's own constant and a miss is a broken join, so that one
@@ -1092,6 +1111,10 @@ def test_platinum_joins_on_des_own_paths_not_on_names() -> None:
                all("ducats" not in r and "plat" not in r
                    for r in rows if "Forma" in r["item"]),
                "absent means 'not known'; zero would mean 'worthless'")
+    check_true("platinum: nor does a whole Prime",
+               all("ducats" not in r and "plat" not in r
+                   for r in rows if r["item"] in whole),
+               "no part's value may answer for a built item")
 
 
 def test_the_scheduled_task_can_actually_be_registered() -> None:
@@ -3093,6 +3116,65 @@ def test_a_part_relic_link_is_des_table_and_wfcds_record_together() -> None:
     check("relic link: a part in neither is an empty list, not an error",
           build_data.relic_links([{"name": "Systems"}], [], "Citrine Prime", table),
           {"Systems": []})
+
+
+def test_a_relic_paying_a_whole_prime_counts_for_every_part() -> None:
+    """
+    Since DE's 2026-12-09 update, Axi B13 pays "Carrier Prime" and Meso V19
+    pays "Wyrm Prime": the built sentinel, not a part. Neither matched a part,
+    so both relics were linked to nothing and each sentinel's Blueprint read as
+    unfarmable. One drop is every part at once, so every part lists the relic.
+    `PROJECT.md §7`, *A relic can pay a whole Prime, and it counts for every
+    part*.
+
+    Synthetic inputs, for the same reason as the relic-link test above: the
+    rule is the subject, so it is named here rather than found in the build.
+    """
+    common = {"Intact": 25.33, "Radiant": 16.67}
+    table = {
+        "Axi B13": {"rewards": {"Carrier Prime": {"rarity": "Common", "chances": common},
+                                "Forma Blueprint": {"rarity": "Common"}}},
+        "Lith V7": {"rewards": {"Carrier Prime Blueprint": {"rarity": "Common"}}},
+        "Neo Z9": {"rewards": {"Aklex Prime": {"rarity": "Rare"},
+                               "2 X Kavasa Prime Kubrow Collar": {"rarity": "Rare"}}},
+        "Meso C1": {"rewards": {"Carrier Prime": {"rarity": "Common", "chances": common}}},
+    }
+    found = build_data.whole_prime_relics("Carrier Prime", table)
+    check("whole prime: the relics paying the whole name, in tier order",
+          [r["relic"] for r in found], ["Meso C1", "Axi B13"])
+    check("whole prime: carrying the reward's own odds, marked whole",
+          [found[1]["rarity"], found[1]["chances"], found[1]["whole"]],
+          ["Common", common, True])
+    check("whole prime: a part reward is not the whole Prime",
+          [r["relic"] for r in build_data.whole_prime_relics("Carrier Prime", {
+              "Lith V7": table["Lith V7"]})], [])
+    check("whole prime: and a longer name is not a match",
+          build_data.whole_prime_relics("Lex Prime", table), [])
+    check("whole prime: the drop table's own spelling counts, quantity or not",
+          [r["relic"] for r in build_data.whole_prime_relics("Kavasa Prime Collar", table)],
+          ["Neo Z9"])
+
+    parts = [
+        {"name": "Blueprint", "relics": [{"relic": "Lith V7", "rarity": "Common"}]},
+        {"name": "Cerebrum", "relics": [{"relic": "Axi B13", "rarity": "Rare"}]},
+        {"name": "Lex Prime", "builtFrom": "Lex Prime", "relics": []},
+    ]
+    credited = build_data.credit_whole_prime(parts, found, {"Axi B13": [{}]})
+    check("whole prime: every part gains the relic, in tier order",
+          [[r["relic"] for r in p["relics"]] for p in parts[:2]],
+          [["Lith V7", "Meso C1", "Axi B13"], ["Meso C1", "Axi B13"]])
+    check("whole prime: farmable from the relic's own sources",
+          [(r["relic"], r["farmable"]) for r in parts[0]["relics"] if r.get("whole")],
+          [("Meso C1", False), ("Axi B13", True)])
+    check("whole prime: a part already listing the relic keeps its own row",
+          [r for r in parts[1]["relics"] if r["relic"] == "Axi B13"],
+          [{"relic": "Axi B13", "rarity": "Rare"}])
+    check("whole prime: a part that is another Prime is left alone",
+          parts[2]["relics"], [])
+    check("whole prime: and the caller learns which relics now count",
+          credited, {"Meso C1", "Axi B13"})
+    check("whole prime: each part has its own copy of the odds",
+          parts[0]["relics"][2]["chances"] is not found[1]["chances"], True)
 
 
 def test_artwork_prefers_digital_extremes() -> None:
@@ -6409,7 +6491,8 @@ def main() -> int:
         ("parsers", [test_rarity_from_intact, test_split_rate, test_normalise_part,
                      test_relic_key, test_parse_prime_page]),
         ("join", [test_normalise_sources, test_no_source_cap,
-                  test_a_part_relic_link_is_des_table_and_wfcds_record_together]),
+                  test_a_part_relic_link_is_des_table_and_wfcds_record_together,
+                  test_a_relic_paying_a_whole_prime_counts_for_every_part]),
         ("bounties", [test_bounty_rotation_pools, test_derive_bounty_rotation,
                       test_bounty_family_split, test_live_event_bounties,
                       test_only_fissures_worth_going_to_are_shipped]),

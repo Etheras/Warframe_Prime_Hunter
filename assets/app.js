@@ -1215,7 +1215,12 @@
           const adv = refineAdvice(r.chances);
           html += `<div class="relic-row rar-row-${esc(rar)}${openNow ? "" : " is-vaulted"}">
             <span class="relic-name">${esc(r.relic)}</span>
-            <span class="rarity ${esc(rar)}" data-tip="${esc(rarityTip(rar, r.chances))}">${
+            <span class="rarity ${esc(rar)}" data-tip="${esc(
+              /* The relic pays the whole Prime, so it is listed under every
+                 part, and the rarity is the whole Prime's (`credit_whole_prime`). */
+              (r.whole ? "This relic pays the whole " + it.name + ", already built: " +
+                         "every part at once.\n\n" : "") +
+              rarityTip(rar, r.chances))}">${
               esc(rar || "?")}</span>
             ${adv ? `<span class="advice ${adv.cls}">${esc(adv.label)}</span>` : ""}
             <span class="relic-state ${openNow ? "open" : "shut"}">${openNow ? "dropping" : "vaulted"}</span>

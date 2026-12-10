@@ -58,10 +58,15 @@
 
      `null` when nothing can be said: the four akimbo second-weapon components
      (Akbronco, Aklex, Akmagnus, Akvasto) have no relics of their own, and a
-     part with no rarity must go uncoloured rather than guess. */
+     part with no rarity must go uncoloured rather than guess.
+
+     A `whole` link is skipped: that relic pays the entire Prime, so its rarity
+     is the whole Prime's and says nothing about this part. Without this, Axi
+     B13's Common Carrier Prime would repaint the Rare Cerebrum Common-Rare. */
   function partRarity(part) {
     const seen = [];
     ((part && part.relics) || []).forEach((r) => {
+      if (r && r.whole) return;
       const c = rarityOf(r && r.chances) || (r && r.rarity) || "";
       if (RARITY_ORDER.indexOf(c) >= 0 && seen.indexOf(c) < 0) seen.push(c);
     });
@@ -103,6 +108,28 @@
       const pct = e.chances ? e.chances[refinement] : null;
       if (pct == null) return;
       total += odds(pct, squad) * Math.min(e.qty, e.stillNeed);
+    });
+    return total;
+  }
+
+  /* The chance one opening pays out something still wanted: a probability,
+     where `relicValue` is what the opening is worth. The two agree until one
+     reward yields more than one wanted thing - a 2x Forma, or a relic paying a
+     whole Prime, which the build lists under every part of it (`whole`, see
+     `credit_whole_prime`). One reward is one draw, so here it counts once: Axi
+     B13 is worth four Carrier Prime parts an opening, and pays out 25.33% of
+     the time, not 101%. */
+  function hitChance(entries, refinement, squad) {
+    const drawn = new Set();
+    let total = 0;
+    (entries || []).forEach((e) => {
+      const pct = e.chances ? e.chances[refinement] : null;
+      if (pct == null || Math.min(e.qty, e.stillNeed) <= 0) return;
+      if (e.whole) {
+        if (drawn.has(e.whole)) return;
+        drawn.add(e.whole);
+      }
+      total += odds(pct, squad);
     });
     return total;
   }
@@ -722,7 +749,7 @@
   window.WFPrimeModel = {
     REFINEMENTS, TRACE_COST, PLAN_OPTIONS, RETIRED_PLAN_OPTIONS, migrateCapped,
     needOf, rarityOf, partRarity, partRarityClass, refineAdvice, statusOf, bucketsOf,
-    relicValue, bestRefinement, sourceValue, parseBackup, unfinishedNote,
+    relicValue, hitChance, bestRefinement, sourceValue, parseBackup, unfinishedNote,
     RADIANT_BONUS, radiantMultiplier,
     REDUNDANCY_WEIGHT, creditRelics, partLabel,
     spareValue, nodeSpareValue,

@@ -125,6 +125,16 @@ test("a part with nothing to go on is not given a rarity", () => {
   assert.equal(M.partRarity({ relics: [{}] }), null);
 });
 
+test("a relic paying the whole Prime does not repaint the part's rarity", () => {
+  const M = load();
+  // Carrier Prime's Cerebrum: Rare in its own relics, and Axi B13 pays the whole
+  // sentinel at Common. That Common is the whole Prime's, not the Cerebrum's.
+  const cerebrum = { relics: [{ chances: RARE }, { chances: COMMON, whole: true }] };
+  assert.equal(M.partRarityClass(cerebrum), "Rare");
+  assert.equal(M.partRarity({ relics: [{ chances: COMMON, whole: true }] }), null,
+               "a part reached only through the whole Prime has no rarity of its own");
+});
+
 test("a part's band reads the chances, and falls back to the published word", () => {
   const M = load();
   // where a row has chances, they win - the rule rarityOf applies everywhere
@@ -199,6 +209,30 @@ test("a refinement the relic has no chance for is skipped, not counted as zero",
   const partial = [want({ Intact: 25.33 })];
   assert.equal(M.relicValue(partial, "Radiant", false), 0);
   assert.equal(M.bestRefinement(partial, {}).refinement, "Intact");
+});
+
+test("a whole-Prime drop is worth every part but pays out once", () => {
+  const M = load();
+  // Axi B13 pays the built Carrier Prime, so the build lists it under all four
+  // parts. Worth four parts an opening; pays out 25.33% of the time, not 101%.
+  const carrier = ["Blueprint", "Cerebrum", "Carapace", "Systems"].map(
+    (p) => want(COMMON, { label: "Carrier Prime " + p, whole: "Carrier Prime" }));
+  const forma = want(COMMON, { label: "Forma Blueprint", bonus: true });
+  assert.ok(Math.abs(M.relicValue(carrier, "Intact", false) - 4 * 0.2533) < 1e-9);
+  assert.ok(Math.abs(M.hitChance(carrier, "Intact", false) - 0.2533) < 1e-9);
+  assert.ok(Math.abs(M.hitChance([...carrier, forma], "Intact", false) - 2 * 0.2533) < 1e-9,
+            "a different reward in the same relic is a different draw");
+  // with nothing whole, a hit is what the value already was
+  const both = [want(RARE), want(COMMON)];
+  assert.ok(Math.abs(M.hitChance(both, "Intact", false) -
+                     M.relicValue(both, "Intact", false)) < 1e-9);
+  // a 2x drop is one draw too, and a squad keeps the best of four of it
+  assert.ok(Math.abs(M.hitChance([want(COMMON, { qty: 2, stillNeed: 2 })], "Intact", false)
+                     - 0.2533) < 1e-9);
+  assert.ok(Math.abs(M.hitChance(carrier, "Intact", true) - (1 - Math.pow(1 - 0.2533, 4)))
+            < 1e-9);
+  assert.equal(M.hitChance([want(COMMON, { stillNeed: 0 })], "Intact", false), 0,
+               "nothing still wanted pays out nothing wanted");
 });
 
 // ── which bucket an item is in ─────────────────────────────────────────────

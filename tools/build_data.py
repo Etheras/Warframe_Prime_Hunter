@@ -166,6 +166,64 @@ def relic_links(spec: list[dict], wfcd_components: list[dict], name: str,
     return links
 
 
+def whole_prime_relics(name: str, relic_contents: dict) -> list[dict]:
+    """The relics whose reward is this whole Prime rather than a part of it.
+
+    DE's 2026-12-09 update put Carrier Prime and Wyrm Prime back into relics as
+    the built sentinel: Axi B13 pays "Carrier Prime" and Meso V19 pays "Wyrm
+    Prime", in every refinement. DE's `ExportRelicArcane_en.json` agrees that
+    the reward is the companion itself (`…/PrimeCarrierPowerSuit`), where the
+    older relics pay `PrimeCarrierSentinelBlueprint`. A bare name matches no
+    part — `parts_from_droptables` reads "<Item> <Part>" — so both relics
+    reached the payload linked to nothing, and each sentinel's Blueprint, which
+    no other dropping relic holds, read as unfarmable.
+
+    Matched on the whole name and nothing longer, so "Carrier Prime Blueprint"
+    stays a part and "Lex Prime" never answers for "Aklex Prime". The drop
+    table's own spelling counts too, through `NAME_ALIASES`. `PROJECT.md §7`,
+    *A relic can pay a whole Prime, and it counts for every part*.
+    """
+    names = {norm(name), norm(NAME_ALIASES.get(name, name))}
+    found = []
+    for relic, rec in relic_contents.items():
+        for reward, slot in (rec.get("rewards") or {}).items():
+            if norm(re.sub(r"^\d+\s*X\s+", "", reward)) in names:
+                found.append({"relic": relic, "rarity": slot.get("rarity"),
+                              "chances": dict(slot.get("chances") or {}), "whole": True})
+                break
+    found.sort(key=lambda r: (TIER_ORDER.get(r["relic"].split()[0], 9), r["relic"]))
+    return found
+
+
+def credit_whole_prime(parts: list[dict], links: list[dict],
+                       relic_sources: dict) -> set[str]:
+    """Add each whole-Prime relic to every part it completes. Returns the relics
+    credited, for `used_relics`.
+
+    One drop is every part at once, so each part lists the relic at the
+    reward's own odds, marked `whole`. That is exact for what the planner ranks
+    on — the expected number of wanted parts an opening yields — and it is the
+    same arithmetic a 2x Forma already gets. The one sentence that claims a
+    probability counts the draw once (`hitChance` in `model.js`), and a part's
+    rarity band ignores it (`partRarity`), because that rarity belongs to the
+    whole Prime.
+
+    A part that already lists the relic keeps its own row. A `builtFrom` part
+    is skipped: it is a different Prime, and its relics are empty on purpose
+    (*A part can be a whole Prime*).
+    """
+    credited: set[str] = set()
+    for link in links:
+        for p in parts:
+            if p.get("builtFrom") or any(r["relic"] == link["relic"] for r in p["relics"]):
+                continue
+            p["relics"].append({**link, "chances": dict(link["chances"]),
+                                "farmable": link["relic"] in relic_sources})
+            p["relics"].sort(key=lambda r: (TIER_ORDER.get(r["relic"].split()[0], 9), r["relic"]))
+            credited.add(link["relic"])
+    return credited
+
+
 def image_for(api: dict | None, textures: dict, unique: str | None = None) -> str | None:
     """Where this item's picture lives — Digital Extremes first, WFCD if not.
 
@@ -2615,6 +2673,13 @@ def main() -> int:
                 for r in p["relics"]:
                     used_relics.add(r["relic"])
                     r["farmable"] = r["relic"] in relic_sources
+
+        # A relic that pays this whole Prime counts for every part of it. Here,
+        # after both routes to `parts`, so a Prime with no DE recipe gets it
+        # too, and before `item_relics`, which is what lets it count for
+        # `farmable` and the vaulted flag. See `credit_whole_prime`.
+        used_relics |= credit_whole_prime(
+            parts, whole_prime_relics(name, relic_contents), relic_sources)
 
         item_relics = sorted(
             {r["relic"] for p in parts for r in p["relics"]},
