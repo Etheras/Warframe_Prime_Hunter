@@ -875,6 +875,46 @@ outside. That is the cost of keeping declined findings out of `TODO.md`, and it
 is still the right trade — but it means every review after the first will
 re-file them, and the answer is to point at §7 rather than to re-decide.
 
+### A check of the first-party route from GitHub, every three months
+
+**Owner's decision, 2026-12-10**: check whether Digital Extremes still refuse
+the GitHub runner, and whether they have published another address, *"a
+repeating check every 3 months"*. The owner's own machine reaches DE; the
+question is only ever about the runner.
+
+**Not postponed by a quiet month**, unlike the audits above. What it checks
+changes outside this repository, in DE's edge rules and DE's addresses, so a
+month with no commits says nothing about it.
+
+**Three questions, each answered by evidence that already exists:**
+
+1. **Does the runner still get 403?** Read *Probe the data sources* in the
+   latest full build's log (`gh run view <id> --log`). It asks
+   `api.warframe.com` (the worldstate) and `origin.warframe.com` (the export
+   index) from the runner itself.
+2. **When did DE last answer a build?** The build step's line
+   `~ de_worldstate: refresh failed … reusing the cached copy (N min old)` dates
+   the newest worldstate any successful full build saved, since each one saves
+   its cache under its own run id. A large N means none has reached DE since.
+3. **Have DE published another address?** Look where one would appear: DE's
+   announcements and forums, and the worldstate address in WFCD's
+   `worldstate-emitter` (`resources/config.ts`), which feeds
+   `api.warframestat.us` and would move first. **Never guess paths.** The
+   sweep of hosts and paths is finished (§7, *The 403 is not routed around;
+   the gaps it opens are closed one at a time*), and trying more is probing
+   somebody else's server.
+
+**Record it** as a dated paragraph in the `TODO.md` entry *Digital Extremes
+403 the GitHub runner, so the deployed worldstate goes stale*, then move the
+date below. If DE answer again, no code has to change, because `from_chain`
+already asks DE first; the entry still has to say so. A newly published address
+is a new source and starts where every new fetch does, at *Ask no more often
+than the source says to*: read its `Cache-Control` first.
+
+| Check | Last done | Next due |
+|---|---|---|
+| First-party route from GitHub | 2026-12-10 — still 403 on both hosts, no new address | **2027-03-10** |
+
 ---
 
 ## 3. Running it

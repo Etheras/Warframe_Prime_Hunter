@@ -937,6 +937,18 @@ rather than seconds old. Re-run that diff if DE add a field; do not re-derive it
 from reading the parsers, which is how the wrong answer was reached the first
 time.
 
+**Re-checked 2026-12-10, the first of the three-monthly checks** (`PROJECT.md
+§2`, *A check of the first-party route from GitHub, every three months*).
+**Nothing has changed.** The probe on the latest full build (`5ae73a0`, 11:15Z)
+got **403** from `api.warframe.com` and `origin.warframe.com`, and 200 from the
+wiki, the drop tables and both WFCD hosts. The worldstate that build reused was
+89,048 minutes old, stamped by DE around 2026-10-09. Every successful full
+build saves its cache, so none of them has reached DE since; that is inferred
+from the cache's age, not counted build by build. **No new address**: WFCD's
+`worldstate-emitter` still reads `api.warframe.com/cdn/worldState.php` (its
+config last changed 2026-01-12), and three searches found no DE announcement of
+another one. Asking DE, above, is still the one thing that could change this.
+
 ### The page tests flake in a full run and pass on their own
 
 **Observed twice on 2026-08-27, in consecutive full runs, on two different
