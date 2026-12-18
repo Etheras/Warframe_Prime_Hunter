@@ -198,6 +198,14 @@ def test_parse_prime_page() -> None:
         "SkanaPrime.png|link=Skana Prime|{{Weapon|Skana Prime|icon=0}}"
         "<sup>{{Tooltip|1|Founder-exclusive Prime}}</sup>|alt=Skana Prime1\n"
         "</gallery>\n"
+        "===Secondary===\n"
+        "<gallery>\n"
+        # the vault link in the alt text rather than the caption, as an edit
+        # wrote it on 2026-12-13: a plain split on "|" cut the alt at the
+        # link's own pipe and shipped "Cedo Prime ([[Prime Vault"
+        "CedoPrime.png|link=Cedo Prime|{{Weapon|Cedo Prime|icon=0}}"
+        "|alt=Cedo Prime ([[Prime Vault|V]])\n"
+        "</gallery>\n"
         # note the leading space: a plain find() misses this and leaks Mods in
         "== Prime Related==\n"
         "===Mods===\n"
@@ -217,6 +225,14 @@ def test_parse_prime_page() -> None:
     check_true("prime page: section boundary respected",
                "Primed Continuity" not in names,
                "'== Prime Related==' has a leading space; find() missed it")
+    cedo = [e for e in entries if e["name"].startswith("Cedo Prime")]
+    check("prime page: a link inside the alt text stays whole",
+          [e["name"] for e in cedo], ["Cedo Prime"],
+          "a row is split the way MediaWiki splits it, not on every pipe")
+    check_true("prime page: and its vault marker is still read",
+               bool(cedo) and cedo[0]["wikiFlags"]["vaulted"])
+    check("prime page: no name keeps wiki markup",
+          [n for n in names if any(c in n for c in "[]{}|")], [])
 
 
 def test_normalise_sources() -> None:

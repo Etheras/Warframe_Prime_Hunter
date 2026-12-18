@@ -96,6 +96,36 @@ def parts_from_droptables(item_name: str, relic_contents: dict) -> list[dict]:
 # 1. the wiki Prime page -> catalogue (categories + availability markers)
 # --------------------------------------------------------------------------
 
+def _row_fields(row: str) -> list[str]:
+    """
+    Split a gallery row on "|" the way MediaWiki does: a pipe inside [[...]] or
+    {{...}} belongs to that link or template, not to the row.
+
+    A plain split worked only while links and templates stayed in the caption,
+    which is never read by name. An edit on 2026-12-13 put "([[Prime Vault|V]])"
+    into the alt text of Cedo and Dual Zoren Prime, the plain split cut the alt
+    at the link's own pipe, and both reached the payload as
+    "Cedo Prime ([[Prime Vault" with no parts.
+    """
+    fields: list[str] = []
+    depth = start = i = 0
+    while i < len(row):
+        pair = row[i:i + 2]
+        if pair in ("[[", "{{"):
+            depth += 1
+            i += 2
+        elif pair in ("]]", "}}") and depth:
+            depth -= 1
+            i += 2
+        else:
+            if row[i] == "|" and depth == 0:
+                fields.append(row[start:i])
+                start = i + 1
+            i += 1
+    fields.append(row[start:])
+    return fields
+
+
 def parse_prime_page(text: str) -> list[dict]:
     """
     Read the galleries under ==Primes==. Each line looks roughly like:
@@ -105,7 +135,8 @@ def parse_prime_page(text: str) -> list[dict]:
     Field order varies between sections, so every field is matched by name and
     the availability markers are read from the wiki links rather than the alt
     text (Gara's "([[Prime Vault|V, ]][[Prime Resurgence|R]])" breaks naive
-    paren parsing).
+    paren parsing). Fields are split by `_row_fields`, so a link or template
+    in any field, the alt text included, stays whole.
     """
     # The wiki uses non-breaking spaces inside {{WF}} output ("Ash\xa0Prime"),
     # which silently breaks every downstream name comparison.
@@ -137,7 +168,7 @@ def parse_prime_page(text: str) -> list[dict]:
         if not re.match(r"^(File:)?[^|]+\.(png|jpg|jpeg|gif)\b", stripped, re.I):
             continue
 
-        parts = stripped.split("|")
+        parts = _row_fields(stripped)
         image_file = parts[0].strip()
         if image_file.lower().startswith("file:"):
             image_file = image_file[5:].strip()

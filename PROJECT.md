@@ -3284,8 +3284,9 @@ cut from the catalogue (§9) — but the wiki's precision is still what makes th
 possible: you cannot drop a category the source has already blurred into another.
 
 Wiki quirks handled in the parser: non-breaking spaces inside `{{WF}}` output,
-`== Prime Related==` carrying a leading space, and `====` sub-headers that must
-not be mistaken for categories.
+`== Prime Related==` carrying a leading space, `====` sub-headers that must
+not be mistaken for categories, and a link or template inside a gallery row's
+fields, whose own pipes are not separators (§8).
 
 **3. WFCD (warframestat) — convenience layer.** Which relics drop each component,
 artwork filenames, the `vaulted` field, and the live worldstate proxy. The part
@@ -9643,6 +9644,22 @@ These cost real debugging time — worth remembering.
    constraint was "this machine has no Node", and the *reason* to keep the site
    dependency-free is not that one, which has expired; it is that the thing has to
    survive being copied to a USB stick.
+10. **Not every pipe in a gallery row is a separator.** A link or template keeps
+   its own, so `alt=Cedo Prime ([[Prime Vault|V]])` is one field, as MediaWiki
+   reads it. Splitting on every `|` worked while links stayed in the caption,
+   which is never read by name. An edit on 2026-12-13 put one in the alt text of
+   Cedo and Dual Zoren Prime, both reached the payload as `Cedo Prime ([[Prime
+   Vault` with no parts, and the payload gate blocked every deploy until the fix
+   on 2026-12-18. `catalogue._row_fields` splits the row as MediaWiki does.
+   **The failures came in two waves, and the mechanism will recur.** A light
+   build rebuilds from the restored cache's copy of the wiki page unless a slow
+   upstream moved, so for two days only the full builds, which refetch the page,
+   failed. Then a light build that moved to a new DE export refetched it and saved
+   its cache (*Keep the new DE manifests for the next light build*, which runs
+   before the gate), and every light build after it restored the edited page and
+   failed as well. **When only some builds fail, compare a failing run's
+   `Cache restored from key` line with a passing one's** before suspecting
+   the code.
 
 ---
 
