@@ -118,32 +118,6 @@ refs-only input was checked under the rule before it). What
 would still break is **Kavasa Prime Collar**, the one item with no DE recipe,
 which reads WFCD's component names directly.
 
-### CI's copy of DE's export index can trail DE's own after an update
-
-**Found 2026-12-10**, when the two site builds after DE's 2026-12-09 update
-failed the payload gate and the site stayed at its 2026-12-09 11:40Z build.
-
-**What happens.** `origin.warframe.com` 403s the runner, so CI reads the export
-index from `content.warframe.com` (`EXPORT_INDEX_HOSTS`; `PROJECT.md §7`, *The
-403 is not routed around*). Origin's index moved at 2026-12-09 22:06:31Z.
-Content's still served its copy dated 2026-10-28 at 09:35Z on the 10th, so the
-CI builds in between read pre-update manifests: Kullervo Prime had no DE recipe,
-and Rauta and Vitrica Prime's parts had no Ducats (DE shipped both in the export
-before release, without `primeSellingPrice`). Two checks failed and, by *The
-payload gate blocks* (2026-09-24), nothing was deployed.
-
-**Probably not stuck.** After Citrine Prime's release (2026-09-23) CI had the new
-recipes by the next morning: 161 of 172 Primes with a recipe, then 164 of 175.
-Every CI build from 09-24 to 12-09 read the same 164 of 175, so the October date
-is a minor refresh rather than a copy frozen for six weeks.
-
-**What to do.** Read the first CI build after content's `Last-Modified` moves
-(the build log prints *DE publish a recipe for N of M Primes*). If content has
-not caught up within a day or two, the owner decides between keeping the block
-and deploying with the export flagged as older than the drop table, the two
-exact-name checks warning while it is. Relaying the index from the owner's PC is
-ruled out by the 2026-09-16 decision.
-
 ### A damaged Playwright install is reported as a missing one
 
 **Found 2026-12-10.** At 19:11 local on 2026-11-30, something outside the project
@@ -157,6 +131,29 @@ still exited 0. `npm ci` restored the install on 2026-12-10.
 because any failed `import("playwright")` lands in one bare `catch`. Printing
 the import's own error beside the reason would have said which file was gone on
 the first run. A small change to `tests/test_pages.mjs`; the owner's call.
+
+### An offline build takes WFCD's months-old live feeds over DE's minutes-old ones
+
+**Found 2026-12-18**, while checking a fix. `python tools/build_data.py
+--offline` ran when DE's cached worldstate was 15 minutes old, so
+`WORLDSTATE_MAX_AGE` ruled it a reused copy and `from_chain` asked the proxy
+next. Offline, the proxy's answer is its own cached copy, and on this machine
+that copy was 85 days old: DE answer here, so the proxy is never needed online
+and its copies are never refreshed. All four feeds shipped from it, flagged
+stale, with Varzia's rotation of 2026-09-03 to 10-01. The page judged that shelf
+closed against today's clock, so the page test *a relic on Varzia's shelf makes
+the Aya somewhere to go* failed. The same suite passed after `--if-changed`,
+which asks DE.
+
+**Only offline builds are affected.** CI's light build asks WFCD live, and the
+full build asks both. But a session that builds `data/` offline more than 15
+minutes after the PC's last build gets a red full run that has nothing to do
+with its change. `CLAUDE.md` now warns about this beside the command.
+
+**The order stays: it is the owner's decision of 2026-08-28.** What is open is
+whether a reused proxy copy should count as the proxy answering. When neither
+source was really asked, the build could take the newer of the two cached
+copies by DE's `Time` stamp. Or the warning is the whole fix. The owner's call.
 
 ### Not work
 

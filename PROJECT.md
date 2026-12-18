@@ -8661,6 +8661,18 @@ with both known paths was tried — `content./cdn` 404, `origin./cdn` 503,
 `api./dynamic` 404, `www./cdn` 404 — and the results are written beside
 `WORLDSTATE` in `sources.py` so the question is closed.
 
+**Content's index can trail origin's after an update. Measured once, at about
+fourteen hours.** DE's 2026-12-09 update moved origin's index at 22:06Z. The
+CI build at 11:37Z the next day still read 164 recipes for 175 Primes, and the
+one at 12:50Z read 167 for 178. In between, every CI build read the
+pre-update manifests: Kullervo Prime had no DE recipe, and Rauta and Vitrica
+Prime's parts had no Ducats. The payload gate blocked each deploy, which is
+*The payload gate blocks, and warframe.market coverage only warns* doing its
+job. No decision was needed, because content caught up within the day. **If a
+future lag lasts more than a day or two**, the owner decides between keeping
+the block and deploying with the export flagged as older than the drop table.
+Relaying the index from the owner's PC is out, by the decision above.
+
 **That leaves one endpoint, and no URL-level fix.** Anything wanting a
 first-party worldstate in a published build has to change *where the fetch
 happens*. Two mechanisms were costed and **both were declined**:
